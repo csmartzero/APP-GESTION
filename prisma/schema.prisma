@@ -1,0 +1,330 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TipoCliente {
+  particular
+  empresa
+}
+
+enum TipoServicio {
+  fibra
+  sim
+  starlink
+}
+
+enum EstadoServicio {
+  reservado
+  pendiente_instalacion
+  activo
+  pendiente_devolucion
+  finalizado
+  cancelado
+}
+
+enum TipoLinea {
+  voz
+  datos
+  mixta
+}
+
+enum EstadoSim {
+  libre
+  reservada
+  asignada
+  suspendida
+  baja
+  averiada
+}
+
+enum TipoEquipo {
+  router
+  modem
+  mifi
+  antena
+  kit_starlink
+  otro
+}
+
+enum EstadoEquipo {
+  stock
+  reservado
+  entregado
+  averiado
+  baja
+}
+
+enum EstadoAsignacion {
+  activa
+  cerrada
+}
+
+enum Periodicidad {
+  unico
+  mensual
+  trimestral
+  semestral
+  anual
+}
+
+enum EstadoCobro {
+  pendiente
+  cobrado
+  impagado
+  cancelado
+}
+
+enum RolUsuario {
+  administrador
+  operador
+  lectura
+  finanzas
+}
+
+model Usuario {
+  id                   Int                   @id @default(autoincrement())
+  nombre               String                @db.VarChar(150)
+  email                String                @unique @db.VarChar(150)
+  password_hash        String
+  rol                  RolUsuario            @default(operador)
+  activo               Boolean               @default(true)
+  ultimo_acceso        DateTime?             @db.Timestamptz
+  created_at           DateTime              @default(now()) @db.Timestamptz
+  updated_at           DateTime              @updatedAt @db.Timestamptz
+  sim_icc_historiales  SimIccHistorial[]
+  historial_movimientos HistorialMovimiento[]
+
+  @@map("usuarios")
+}
+
+model Cliente {
+  id              Int             @id @default(autoincrement())
+  codigo_cliente  String          @unique @db.VarChar(50)
+  tipo_cliente    TipoCliente     @default(particular)
+  nombre          String?         @db.VarChar(120)
+  apellidos       String?         @db.VarChar(180)
+  razon_social    String?         @db.VarChar(200)
+  nif_cif         String?         @db.VarChar(20)
+  telefono        String?         @db.VarChar(30)
+  email           String?         @db.VarChar(150)
+  direccion       String?
+  codigo_postal   String?         @db.VarChar(20)
+  poblacion       String?         @db.VarChar(120)
+  provincia       String?         @db.VarChar(120)
+  pais            String?         @default("España") @db.VarChar(120)
+  observaciones   String?
+  activo          Boolean         @default(true)
+  created_at      DateTime        @default(now()) @db.Timestamptz
+  updated_at      DateTime        @updatedAt @db.Timestamptz
+  servicios       Servicio[]
+
+  @@index([nif_cif])
+  @@index([telefono])
+  @@index([email])
+  @@index([nombre])
+  @@index([razon_social])
+  @@map("clientes")
+}
+
+model Tarifa {
+  id            Int             @id @default(autoincrement())
+  nombre        String          @db.VarChar(150)
+  tipo_servicio TipoServicio
+  operador      String          @db.VarChar(80)
+  descripcion   String?
+  precio_base   Decimal         @default(0) @db.Decimal(10, 2)
+  periodicidad  Periodicidad    @default(mensual)
+  activo        Boolean         @default(true)
+  created_at    DateTime        @default(now()) @db.Timestamptz
+  updated_at    DateTime        @updatedAt @db.Timestamptz
+  servicios     Servicio[]
+
+  @@index([tipo_servicio, operador])
+  @@map("tarifas")
+}
+
+model Servicio {
+  id                        Int             @id @default(autoincrement())
+  codigo_servicio           String          @unique @db.VarChar(50)
+  cliente_id                Int
+  cliente                   Cliente         @relation(fields: [cliente_id], references: [id])
+  tipo_servicio             TipoServicio
+  subtipo_servicio          String?         @db.VarChar(120)
+  operador                  String          @db.VarChar(80)
+  tarifa_id                 Int?
+  tarifa                    Tarifa?         @relation(fields: [tarifa_id], references: [id])
+  estado                    EstadoServicio  @default(reservado)
+
+  direccion_instalacion     String?
+  direccion_entrega         String?
+  fecha_entrega             DateTime?       @db.Date
+  direccion_devolucion      String?
+  fecha_devolucion_prevista DateTime?       @db.Date
+  fecha_devolucion_real     DateTime?       @db.Date
+
+  fecha_inicio              DateTime?       @db.Date
+  fecha_fin_prevista        DateTime?       @db.Date
+  fecha_fin_real            DateTime?       @db.Date
+
+  precio                    Decimal?        @db.Decimal(10, 2)
+  periodicidad_cobro        Periodicidad    @default(mensual)
+  deposito                  Decimal         @default(0) @db.Decimal(10, 2)
+
+  observaciones             String?
+  created_at                DateTime        @default(now()) @db.Timestamptz
+  updated_at                DateTime        @updatedAt @db.Timestamptz
+  
+  asignaciones              Asignacion[]
+  cobros                    Cobro[]
+
+  @@index([cliente_id])
+  @@index([tipo_servicio, estado])
+  @@index([operador])
+  @@index([fecha_inicio, fecha_fin_prevista])
+  @@map("servicios")
+}
+
+model Sim {
+  id                 Int               @id @default(autoincrement())
+  codigo_sim         String            @unique @db.VarChar(50)
+  operador           String            @db.VarChar(80)
+  numero_linea       String?           @db.VarChar(30)
+  icc_actual         String?           @db.VarChar(40)
+  pin                String?           @db.VarChar(20)
+  puk                String?           @db.VarChar(20)
+  tipo_linea         TipoLinea         @default(datos)
+  estado             EstadoSim         @default(libre)
+  fecha_activacion   DateTime?         @db.Date
+  fecha_baja         DateTime?         @db.Date
+  observaciones      String?
+  created_at         DateTime          @default(now()) @db.Timestamptz
+  updated_at         DateTime          @updatedAt @db.Timestamptz
+  historial_iccs     SimIccHistorial[]
+  asignaciones       Asignacion[]
+
+  @@index([operador, estado])
+  @@index([numero_linea])
+  @@index([icc_actual])
+  @@map("sims")
+}
+
+model SimIccHistorial {
+  id             Int       @id @default(autoincrement())
+  sim_id         Int
+  sim            Sim       @relation(fields: [sim_id], references: [id], onDelete: Cascade)
+  icc_anterior   String?   @db.VarChar(40)
+  icc_nuevo      String    @db.VarChar(40)
+  fecha_cambio   DateTime  @default(now()) @db.Timestamptz
+  motivo         String?
+  usuario_id     Int?
+  usuario        Usuario?  @relation(fields: [usuario_id], references: [id])
+  created_at     DateTime  @default(now()) @db.Timestamptz
+
+  @@index([sim_id, fecha_cambio(sort: Desc)])
+  @@map("sim_icc_historial")
+}
+
+model Equipo {
+  id                 Int             @id @default(autoincrement())
+  codigo_equipo      String          @unique @db.VarChar(50)
+  tipo_equipo        TipoEquipo
+  imei               String?         @db.VarChar(30)
+  numero_serie       String?         @db.VarChar(80)
+  marca              String?         @db.VarChar(100)
+  modelo             String?         @db.VarChar(100)
+  fecha_compra       DateTime?       @db.Date
+  proveedor          String?         @db.VarChar(150)
+  mac                String?         @db.VarChar(30)
+  ssid_wifi          String?         @db.VarChar(120)
+  password_wifi      String?         @db.VarChar(120)
+  pdf_instrucciones  String?
+  estado             EstadoEquipo    @default(stock)
+  ubicacion_actual   String?         @db.VarChar(150)
+  observaciones      String?
+  created_at         DateTime        @default(now()) @db.Timestamptz
+  updated_at         DateTime        @updatedAt @db.Timestamptz
+  asignaciones       Asignacion[]
+
+  @@index([tipo_equipo, estado])
+  @@index([imei])
+  @@index([numero_serie])
+  @@index([ssid_wifi])
+  @@index([marca, modelo])
+  @@map("equipos")
+}
+
+model Asignacion {
+  id                 Int              @id @default(autoincrement())
+  servicio_id        Int
+  servicio           Servicio         @relation(fields: [servicio_id], references: [id], onDelete: Cascade)
+  sim_id             Int?
+  sim                Sim?             @relation(fields: [sim_id], references: [id])
+  equipo_id          Int?
+  equipo             Equipo?          @relation(fields: [equipo_id], references: [id])
+  fecha_asignacion   DateTime         @default(now()) @db.Timestamptz
+  fecha_desasignacion DateTime?       @db.Timestamptz
+  estado             EstadoAsignacion @default(activa)
+  observaciones      String?
+  created_at         DateTime         @default(now()) @db.Timestamptz
+
+  @@index([servicio_id])
+  @@index([sim_id])
+  @@index([equipo_id])
+  @@map("asignaciones")
+}
+
+model HistorialMovimiento {
+  id               Int       @id @default(autoincrement())
+  tipo_entidad     String    @db.VarChar(50)
+  entidad_id       Int
+  tipo_movimiento  String    @db.VarChar(80)
+  descripcion      String?
+  datos_anteriores Json?
+  datos_nuevos     Json?
+  usuario_id       Int?
+  usuario          Usuario?  @relation(fields: [usuario_id], references: [id])
+  created_at       DateTime  @default(now()) @db.Timestamptz
+
+  @@index([tipo_entidad, entidad_id])
+  @@index([created_at(sort: Desc)])
+  @@map("historial_movimientos")
+}
+
+model Cobro {
+  id                Int           @id @default(autoincrement())
+  servicio_id       Int
+  servicio          Servicio      @relation(fields: [servicio_id], references: [id], onDelete: Cascade)
+  concepto          String        @db.VarChar(150)
+  periodo           String?       @db.VarChar(30)
+  importe           Decimal       @db.Decimal(10, 2)
+  estado            EstadoCobro   @default(pendiente)
+  fecha_vencimiento DateTime?     @db.Date
+  fecha_cobro       DateTime?     @db.Date
+  metodo_pago       String?       @db.VarChar(50)
+  observaciones     String?
+  created_at        DateTime      @default(now()) @db.Timestamptz
+  updated_at        DateTime      @updatedAt @db.Timestamptz
+
+  @@index([servicio_id])
+  @@index([estado, fecha_vencimiento])
+  @@map("cobros")
+}
+
+model Documento {
+  id               Int       @id @default(autoincrement())
+  tipo_entidad     String    @db.VarChar(50)
+  entidad_id       Int
+  tipo_documento   String    @db.VarChar(80)
+  nombre_archivo   String    @db.VarChar(255)
+  ruta_archivo     String
+  mime_type        String?   @db.VarChar(120)
+  created_at       DateTime  @default(now()) @db.Timestamptz
+
+  @@index([tipo_entidad, entidad_id])
+  @@map("documentos")
+}
